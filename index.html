@@ -1,0 +1,1386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Santa's Gift Drop — Christmas Event</title>
+    <!-- Tailwind CSS для сучасного адаптивного інтерфейсу -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Ігровий шрифт із повною підтримкою кирилиці -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@600;700;800;900&display=swap" rel="stylesheet">
+
+    <style>
+        /* Базові стилі та заборона виділення тексту під час гри */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Rubik', sans-serif;
+            background: #4ca3e8;
+            touch-action: none; /* Запобігає прокрутці на мобільних під час свайпів */
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+
+        #gameCanvas:active {
+            cursor: grabbing;
+        }
+
+        /* 3D-стиль ігрових кнопок */
+        .game-btn-green {
+            background: linear-gradient(180deg, #4ade80 0%, #22c55e 55%, #16a34a 100%);
+            box-shadow: 0 6px 0 #15803d, 0 12px 24px rgba(0, 0, 0, 0.35), inset 0 2px 2px rgba(255, 255, 255, 0.5);
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .game-btn-green:hover {
+            filter: brightness(1.06);
+        }
+        .game-btn-green:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #15803d, 0 4px 10px rgba(0, 0, 0, 0.3), inset 0 2px 2px rgba(255, 255, 255, 0.4);
+        }
+
+        .game-btn-red {
+            background: linear-gradient(180deg, #f87171 0%, #ef4444 55%, #dc2626 100%);
+            box-shadow: 0 6px 0 #991b1b, 0 12px 24px rgba(0, 0, 0, 0.35), inset 0 2px 2px rgba(255, 255, 255, 0.45);
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .game-btn-red:hover {
+            filter: brightness(1.06);
+        }
+        .game-btn-red:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #991b1b, 0 4px 10px rgba(0, 0, 0, 0.3);
+        }
+
+        /* Золотий об'ємний заголовок для екрану "ГОЛОВНИЙ ПРИЗ" */
+        .grand-prize-text {
+            background: linear-gradient(180deg, #fff7ad 0%, #ffd700 45%, #ff9900 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 5px 0 #9a3412) drop-shadow(0 10px 20px rgba(0, 0, 0, 0.45));
+        }
+
+        .coin-value-text {
+            color: #ffffff;
+            text-shadow: 0 4px 0 #b45309, 0 8px 18px rgba(0, 0, 0, 0.4);
+        }
+
+        /* Обертові золоті промені на фоні фінального екрану */
+        .sunburst-bg {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 220vmax;
+            height: 220vmax;
+            transform: translate(-50%, -50%);
+            background: repeating-conic-gradient(
+                from 0deg,
+                rgba(255, 215, 0, 0.34) 0deg 15deg,
+                rgba(255, 255, 255, 0.04) 15deg 30deg
+            );
+            animation: spinRays 16s linear infinite;
+            pointer-events: none;
+        }
+
+        @keyframes spinRays {
+            from { transform: translate(-50%, -50%) rotate(0deg); }
+            to { transform: translate(-50%, -50%) rotate(360deg); }
+        }
+
+        /* Плавна поява модальних вікон */
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.75); }
+            70% { opacity: 1; transform: scale(1.04); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        .animate-pop-in {
+            animation: popIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* Пульсація таймера на останніх 5 секундах */
+        @keyframes urgentPulse {
+            0%, 100% { transform: scale(1); background-color: rgba(220, 38, 38, 0.85); }
+            50% { transform: scale(1.16); background-color: rgba(239, 68, 68, 0.95); }
+        }
+        .timer-urgent {
+            animation: urgentPulse 0.6s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full overflow-hidden">
+
+    <!-- Основне ігрове полотно -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top HUD: centered countdown timer only -->
+    <header class="fixed top-0 left-0 right-0 z-20 flex items-start justify-center px-3 sm:px-6 pt-3 sm:pt-4 pointer-events-none">
+        <div id="timerBadge" class="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-slate-900/50 backdrop-blur-md border-2 border-white/40 shadow-xl transition-transform">
+            <span id="timerText" class="text-white font-black text-2xl sm:text-3xl drop-shadow">25</span>
+        </div>
+    </header>
+
+    <!-- Start screen overlay -->
+    <div id="startOverlay" class="fixed inset-0 z-30 flex flex-col items-center justify-center px-4 bg-slate-950/35 backdrop-blur-[2px]">
+        <div class="animate-pop-in bg-gradient-to-b from-sky-800/90 to-slate-900/95 border-2 border-white/30 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-red-500/20 border border-red-300/40 text-4xl mb-3 shadow-inner">
+                🎁
+            </div>
+            <h1 class="text-3xl sm:text-4xl font-black text-white tracking-tight drop-shadow mb-2">
+                SANTA'S<br><span class="text-yellow-300">GIFT DROP</span>
+            </h1>
+            <p class="text-sky-100/90 text-sm sm:text-base mb-5 leading-relaxed">
+                Santa is flying his sleigh and dropping presents! Move the basket with your finger, mouse, or arrow keys to catch as many gifts as you can.
+            </p>
+
+            <!-- Bonus hints -->
+            <div class="grid grid-cols-2 gap-2.5 mb-6 text-left">
+                <div class="flex items-center gap-2.5 bg-white/10 rounded-2xl p-2.5 border border-white/10">
+                    <span class="text-2xl">🎁</span>
+                    <div>
+                        <div class="text-white font-bold text-xs">Regular</div>
+                        <div class="text-emerald-300 font-extrabold text-xs">+1 gift</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2.5 bg-amber-400/15 rounded-2xl p-2.5 border border-amber-300/30">
+                    <span class="text-2xl">✨</span>
+                    <div>
+                        <div class="text-amber-200 font-bold text-xs">Golden</div>
+                        <div class="text-yellow-300 font-extrabold text-xs">+3 gifts!</div>
+                    </div>
+                </div>
+            </div>
+
+            <button id="startBtn" class="game-btn-green w-full py-4 px-8 rounded-2xl text-white font-black text-xl tracking-wide uppercase cursor-pointer">
+                Play Now!
+            </button>
+            <div id="bestScoreHint" class="mt-4 text-xs text-sky-200/80 font-semibold hidden">
+                Your Best: <span id="bestScoreVal" class="text-yellow-300 font-bold">0</span> gifts
+            </div>
+        </div>
+    </div>
+
+    <!-- Grand Prize screen overlay -->
+    <div id="prizeOverlay" class="fixed inset-0 z-30 hidden flex-col items-center justify-center px-4 overflow-hidden bg-sky-950/20">
+        <!-- Rotating golden rays -->
+        <div class="sunburst-bg"></div>
+
+        <!-- Reward content -->
+        <div id="prizeCard" class="relative z-10 flex flex-col items-center text-center max-w-lg w-full animate-pop-in">
+            <h2 class="grand-prize-text text-4xl sm:text-6xl font-black uppercase tracking-tight mb-3">
+                GRAND PRIZE!
+            </h2>
+
+            <!-- Animated Robux counter -->
+            <div class="flex items-center justify-center gap-3 sm:gap-4 mb-2">
+                <img
+                    src="https://i.postimg.cc/hGfJ07YD/96237769.webp"
+                    alt="Robux"
+                    class="w-14 h-14 sm:w-20 sm:h-20 object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)]"
+                    onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden'); this.nextElementSibling.classList.add('flex');"
+                />
+                <div class="hidden w-14 h-14 sm:w-20 sm:h-20 rounded-full bg-gradient-to-b from-yellow-300 via-amber-400 to-amber-600 border-4 border-yellow-100 shadow-2xl items-center justify-center">
+                    <span class="text-3xl sm:text-4xl font-black text-amber-900 drop-shadow">★</span>
+                </div>
+                <span id="animatedPrizeCoins" class="coin-value-text text-5xl sm:text-7xl font-black tracking-tight">0</span>
+            </div>
+
+            <p id="prizeSummaryText" class="text-white font-extrabold text-sm sm:text-lg drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)] mb-7">
+                Gifts caught: 0
+            </p>
+
+            <!-- Claim button -->
+            <button id="claimBtn" class="game-btn-green px-10 sm:px-14 py-4 rounded-2xl text-white font-black text-xl sm:text-2xl tracking-wide cursor-pointer mb-3">
+                Claim
+            </button>
+
+            <!-- Play Again button -->
+            <button id="playAgainBtn" class="hidden game-btn-red px-10 sm:px-14 py-4 rounded-2xl text-white font-black text-xl sm:text-2xl tracking-wide cursor-pointer">
+                Play Again 🎅
+            </button>
+        </div>
+    </div>
+
+    <!-- Toast notification -->
+    <div id="toastBox" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 transition-all duration-300 translate-y-4">
+        <div class="bg-slate-900/90 text-white border border-yellow-300/50 px-5 py-2.5 rounded-2xl shadow-2xl font-bold text-sm sm:text-base flex items-center gap-2">
+            <span>🎉</span>
+            <span id="toastMsg">Prize claimed!</span>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * =====================================================================
+         * НОВОРІЧНИЙ ПОДАРУНКОПАД — ПОВНА ЛОГІКА ГРИ, АНІМАЦІЙ ТА ЗВУКУ
+         * =====================================================================
+         */
+
+        // --- 1. СИНТЕЗАТОР ЗВУКУ ТА СВЯТКОВОЇ МЕЛОДІЇ (Web Audio API) ---
+        class FestiveAudio {
+            constructor() {
+                this.ctx = null;
+                this.sfxEnabled = true;
+                this.musicEnabled = true;
+                this.musicTimer = null;
+                this.noteIndex = 0;
+
+                // Ноти для веселої мелодії "Jingle Bells" (частота в Гц, тривалість у частках)
+                this.melody = [
+                    [659.25, 0.25], [659.25, 0.25], [659.25, 0.5],
+                    [659.25, 0.25], [659.25, 0.25], [659.25, 0.5],
+                    [659.25, 0.25], [783.99, 0.25], [523.25, 0.35], [587.33, 0.15], [659.25, 0.8],
+                    [698.46, 0.25], [698.46, 0.25], [698.46, 0.35], [698.46, 0.15],
+                    [698.46, 0.25], [659.25, 0.25], [659.25, 0.25], [659.25, 0.25],
+                    [659.25, 0.25], [587.33, 0.25], [587.33, 0.25], [659.25, 0.25], [587.33, 0.5], [783.99, 0.5]
+                ];
+            }
+
+            init() {
+                try {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx.state === 'suspended') {
+                        this.ctx.resume();
+                    }
+                } catch (e) {
+                    console.warn('Web Audio API недоступний:', e);
+                }
+            }
+
+            playTone(freq, duration, type = 'triangle', volume = 0.12, delay = 0) {
+                if (!this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime + delay;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, now);
+
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.exponentialRampToValueAtTime(volume, now + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + duration + 0.02);
+                } catch (e) {
+                    // Ігноруємо помилки відтворення
+                }
+            }
+
+            playCatch(isGolden = false, combo = 1) {
+                if (!this.sfxEnabled) return;
+                this.init();
+                const base = Math.min(880, 520 + combo * 28);
+                if (isGolden) {
+                    this.playTone(784, 0.16, 'sine', 0.18, 0);
+                    this.playTone(988, 0.16, 'sine', 0.18, 0.07);
+                    this.playTone(1318, 0.28, 'triangle', 0.2, 0.14);
+                } else {
+                    this.playTone(base, 0.14, 'sine', 0.15, 0);
+                    this.playTone(base * 1.25, 0.18, 'triangle', 0.13, 0.05);
+                }
+            }
+
+            playTick() {
+                if (!this.sfxEnabled) return;
+                this.init();
+                this.playTone(900, 0.07, 'square', 0.06, 0);
+            }
+
+            playFanfare() {
+                if (!this.sfxEnabled) return;
+                this.init();
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((n, i) => {
+                    this.playTone(n, 0.35, 'triangle', 0.18, i * 0.09);
+                });
+            }
+
+            startMusic() {
+                if (!this.musicEnabled) return;
+                this.init();
+                if (this.musicTimer) return;
+
+                const playNext = () => {
+                    if (!this.musicEnabled) {
+                        this.musicTimer = null;
+                        return;
+                    }
+                    const [freq, dur] = this.melody[this.noteIndex % this.melody.length];
+                    this.playTone(freq, dur * 0.85, 'triangle', 0.055, 0);
+                    this.noteIndex++;
+                    this.musicTimer = setTimeout(playNext, dur * 680);
+                };
+                playNext();
+            }
+
+            stopMusic() {
+                if (this.musicTimer) {
+                    clearTimeout(this.musicTimer);
+                    this.musicTimer = null;
+                }
+            }
+        }
+
+        const audio = new FestiveAudio();
+
+        // --- 2. DOM ELEMENTS & GAME STATE ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const timerText = document.getElementById('timerText');
+        const timerBadge = document.getElementById('timerBadge');
+        const startOverlay = document.getElementById('startOverlay');
+        const prizeOverlay = document.getElementById('prizeOverlay');
+        const animatedPrizeCoins = document.getElementById('animatedPrizeCoins');
+        const prizeSummaryText = document.getElementById('prizeSummaryText');
+        const startBtn = document.getElementById('startBtn');
+        const claimBtn = document.getElementById('claimBtn');
+        const playAgainBtn = document.getElementById('playAgainBtn');
+        const bestScoreHint = document.getElementById('bestScoreHint');
+        const bestScoreVal = document.getElementById('bestScoreVal');
+        const toastBox = document.getElementById('toastBox');
+        const toastMsg = document.getElementById('toastMsg');
+
+        // Saved player data (safe for sandboxed iframes)
+        let bankCoins = 0;
+        let bestScore = 0;
+        try {
+            bankCoins = parseInt(localStorage.getItem('santa_bank_coins') || '0', 10) || 0;
+            bestScore = parseInt(localStorage.getItem('santa_best_score') || '0', 10) || 0;
+        } catch (e) {
+            // Ignore storage restrictions
+        }
+        if (bestScore > 0) {
+            bestScoreHint.classList.remove('hidden');
+            bestScoreVal.textContent = bestScore;
+        }
+
+        // Custom Santa & Reindeer sprite image
+        const santaImg = new Image();
+        let santaImgLoaded = false;
+        santaImg.onload = () => {
+            santaImgLoaded = true;
+        };
+        santaImg.onerror = () => {
+            santaImgLoaded = false;
+        };
+        santaImg.src = 'https://i.postimg.cc/6qd4vJmc/ll.png';
+
+        // Основні параметри стану
+        const ROUND_DURATION = 25; // секунд на раунд
+        let gameState = 'menu'; // 'menu' | 'playing' | 'prize'
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        let timeLeft = ROUND_DURATION;
+        let lastWholeSecond = ROUND_DURATION;
+        let score = 0;
+        let combo = 0;
+        let lastEarnedCoins = 0;
+        let isClaimed = false;
+        let lastFrameTime = performance.now();
+
+        // Ігрові сутності
+        const santa = {
+            x: 150,
+            y: 120,
+            vx: 240,
+            dir: 1, // 1 = вправо, -1 = вліво
+            bobPhase: 0,
+            dropCooldown: 0.6
+        };
+
+        const basket = {
+            x: width / 2,
+            targetX: width / 2,
+            y: height - 95,
+            w: 112,
+            h: 72,
+            scaleX: 1,
+            scaleY: 1
+        };
+
+        let gifts = [];
+        let popups = [];
+        let particles = [];
+        let confetti = [];
+        let snowflakes = [];
+        let clouds = [];
+        let trees = [];
+        let mountains = [];
+
+        // Керування клавіатурою
+        const keys = { left: false, right: false };
+
+        // --- 3. АДАПТИВНЕ МАСШТАБУВАННЯ ТА ГЕНЕРАЦІЯ ПЕЙЗАЖУ ---
+        function buildScenery() {
+            const groundY = height * 0.77;
+
+            // Хмаринки в небі
+            clouds = [];
+            const cloudCount = Math.max(4, Math.floor(width / 260));
+            for (let i = 0; i < cloudCount; i++) {
+                clouds.push({
+                    x: (i / cloudCount) * width + Math.random() * 120,
+                    y: height * (0.11 + Math.random() * 0.24),
+                    scale: 0.65 + Math.random() * 0.65,
+                    speed: 10 + Math.random() * 14
+                });
+            }
+
+            // Засніжені гори на горизонті
+            mountains = [];
+            const mStep = Math.max(150, width / 6);
+            for (let x = -mStep * 0.5; x < width + mStep; x += mStep * 0.75) {
+                mountains.push({
+                    x: x,
+                    w: mStep * (1.1 + Math.random() * 0.5),
+                    h: height * (0.24 + Math.random() * 0.16),
+                    shade: Math.random() > 0.5 ? '#c6dcf0' : '#b7d2eb'
+                });
+            }
+
+            // Стилізовані новорічні ялинки з білими смужками снігу (як на відео)
+            trees = [];
+            const treeCount = Math.max(9, Math.floor(width / 95));
+            for (let i = 0; i < treeCount; i++) {
+                const isEdge = i === 0 || i === treeCount - 1;
+                trees.push({
+                    x: (i + 0.5) * (width / treeCount) + (Math.random() - 0.5) * 35,
+                    y: groundY + (isEdge ? 22 : (Math.random() - 0.5) * 26),
+                    scale: isEdge ? 1.35 : (0.58 + Math.random() * 0.52),
+                    color: i % 2 === 0 ? '#1b7a3d' : '#248f48'
+                });
+            }
+            trees.sort((a, b) => a.y - b.y);
+
+            // Сніжинки
+            snowflakes = [];
+            const snowCount = Math.min(90, Math.floor((width * height) / 14000));
+            for (let i = 0; i < snowCount; i++) {
+                snowflakes.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    r: 1.5 + Math.random() * 3,
+                    vy: 28 + Math.random() * 48,
+                    vx: -12 + Math.random() * 24,
+                    alpha: 0.45 + Math.random() * 0.5
+                });
+            }
+        }
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            canvas.style.width = width + 'px';
+            canvas.style.height = height + 'px';
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // Адаптивні розміри кошика та висота польоту Санти
+            const scaleFactor = Math.min(1.15, Math.max(0.75, width / 900));
+            basket.w = 112 * scaleFactor;
+            basket.h = 70 * scaleFactor;
+            basket.y = height - Math.max(82, height * 0.13);
+            basket.x = Math.max(basket.w / 2, Math.min(width - basket.w / 2, basket.x));
+            basket.targetX = basket.x;
+
+            santa.y = Math.max(108, height * 0.21);
+
+            buildScenery();
+        }
+
+        // --- 4. ДОПОМІЖНІ ЕФЕКТИ ТА СПЛИВАЮЧІ ПОВІДОМЛЕННЯ ---
+        let toastTimeout = null;
+        function showToast(message) {
+            toastMsg.textContent = message;
+            toastBox.classList.remove('opacity-0', 'translate-y-4');
+            toastBox.classList.add('opacity-100', 'translate-y-0');
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastBox.classList.add('opacity-0', 'translate-y-4');
+                toastBox.classList.remove('opacity-100', 'translate-y-0');
+            }, 2600);
+        }
+
+        function spawnSparkles(x, y, color, count = 14) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 70 + Math.random() * 190;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 60,
+                    size: 3 + Math.random() * 5,
+                    color: i % 2 === 0 ? color : '#ffffff',
+                    life: 1,
+                    decay: 1.5 + Math.random() * 1.1
+                });
+            }
+        }
+
+        function spawnConfettiBurst(count = 110) {
+            const colors = ['#facc15', '#ef4444', '#22c55e', '#38bdf8', '#f472b6', '#a855f7', '#ffffff'];
+            for (let i = 0; i < count; i++) {
+                confetti.push({
+                    x: Math.random() * width,
+                    y: -20 - Math.random() * height * 0.6,
+                    w: 7 + Math.random() * 8,
+                    h: 10 + Math.random() * 10,
+                    vx: (Math.random() - 0.5) * 90,
+                    vy: 110 + Math.random() * 170,
+                    rot: Math.random() * Math.PI * 2,
+                    vRot: (Math.random() - 0.5) * 9,
+                    color: colors[i % colors.length]
+                });
+            }
+        }
+
+        // --- 5. ЛОГІКА РАУНДУ ---
+        function startGame() {
+            initApp();
+            audio.init();
+            if (audio.musicEnabled) audio.startMusic();
+
+            gameState = 'playing';
+            timeLeft = ROUND_DURATION;
+            lastWholeSecond = ROUND_DURATION;
+            score = 0;
+            combo = 0;
+            gifts = [];
+            popups = [];
+            particles = [];
+            confetti = [];
+
+            timerText.textContent = ROUND_DURATION;
+            timerBadge.classList.remove('timer-urgent');
+
+            startOverlay.classList.add('hidden');
+            prizeOverlay.classList.add('hidden');
+            prizeOverlay.classList.remove('flex');
+
+            basket.x = width / 2;
+            basket.targetX = width / 2;
+            santa.x = width * 0.25;
+            santa.dir = 1;
+            santa.dropCooldown = 0.45;
+        }
+
+        function endGame() {
+            gameState = 'prize';
+            timerBadge.classList.remove('timer-urgent');
+            timerText.textContent = '0';
+
+            // Обчислюємо святкову нагороду в монетах
+            lastEarnedCoins = Math.max(100, score * 50);
+            isClaimed = false;
+
+            if (score > bestScore) {
+                bestScore = score;
+                try {
+                    localStorage.setItem('santa_best_score', String(bestScore));
+                } catch (e) {}
+                bestScoreHint.classList.remove('hidden');
+                bestScoreVal.textContent = bestScore;
+            }
+
+            prizeSummaryText.textContent = `Gifts caught: ${score}  •  Best: ${bestScore}`;
+            claimBtn.classList.remove('hidden');
+            playAgainBtn.classList.add('hidden');
+
+            prizeOverlay.classList.remove('hidden');
+            prizeOverlay.classList.add('flex');
+
+            audio.playFanfare();
+            spawnConfettiBurst(130);
+
+            // Smooth coin counter animation
+            const animDuration = 1250;
+            const startTime = performance.now();
+            function animateCounter(now) {
+                const progress = Math.min(1, (now - startTime) / animDuration);
+                const eased = 1 - Math.pow(1 - progress, 3);
+                const currentVal = Math.round(eased * lastEarnedCoins);
+                animatedPrizeCoins.textContent = currentVal.toLocaleString('en-US');
+                if (progress < 1) {
+                    requestAnimationFrame(animateCounter);
+                }
+            }
+            requestAnimationFrame(animateCounter);
+        }
+
+        function claimPrize() {
+            if (isClaimed) return;
+            isClaimed = true;
+
+            bankCoins += lastEarnedCoins;
+            try {
+                localStorage.setItem('santa_bank_coins', String(bankCoins));
+            } catch (e) {}
+            spawnConfettiBurst(90);
+            showToast(`+${lastEarnedCoins.toLocaleString('en-US')} Robux claimed!`);
+
+            claimBtn.classList.add('hidden');
+            playAgainBtn.classList.remove('hidden');
+        }
+
+        function spawnGift() {
+            const isGolden = Math.random() < 0.16;
+            const palettes = [
+                { box: '#e11d48', ribbon: '#facc15' }, // Червоний + золото (класичний як на відео)
+                { box: '#dc2626', ribbon: '#fde047' }, // Яскраво-червоний + жовтий
+                { box: '#2563eb', ribbon: '#f8fafc' }, // Синій + срібло
+                { box: '#16a34a', ribbon: '#facc15' }  // Зелений + золото
+            ];
+            const palette = isGolden
+                ? { box: '#f59e0b', ribbon: '#fffbeb' }
+                : palettes[Math.floor(Math.random() * palettes.length)];
+
+            const size = isGolden ? 38 : 34;
+            // Чим менше часу лишилося, тим трохи швидше падають подарунки
+            const urgencyBoost = (ROUND_DURATION - timeLeft) * 4.5;
+
+            gifts.push({
+                x: santa.x - santa.dir * 24,
+                y: santa.y + 24,
+                vx: santa.dir * (25 + Math.random() * 45) + (Math.random() - 0.5) * 40,
+                vy: 145 + Math.random() * 85 + urgencyBoost,
+                size,
+                rot: (Math.random() - 0.5) * 0.4,
+                vRot: (Math.random() - 0.5) * 2.6,
+                boxColor: palette.box,
+                ribbonColor: palette.ribbon,
+                points: isGolden ? 3 : 1,
+                isGolden
+            });
+        }
+
+        // --- 6. ФУНКЦІЇ МАЛЮВАННЯ ВЕКТОРНОЇ ГРАФІКИ ---
+        function drawSkyAndScenery() {
+            const groundY = height * 0.77;
+
+            // Градієнт зимового неба
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+            skyGrad.addColorStop(0, '#3894e0');
+            skyGrad.addColorStop(0.65, '#6cb9f5');
+            skyGrad.addColorStop(1, '#a9dafc');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // Пухнасті білі хмаринки
+            clouds.forEach(c => {
+                ctx.save();
+                ctx.translate(c.x, c.y);
+                ctx.scale(c.scale, c.scale);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+                ctx.beginPath();
+                ctx.arc(-28, 6, 20, 0, Math.PI * 2);
+                ctx.arc(-4, -8, 26, 0, Math.PI * 2);
+                ctx.arc(24, 2, 22, 0, Math.PI * 2);
+                ctx.arc(42, 10, 14, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // Засніжені гори
+            mountains.forEach(m => {
+                const baseY = groundY + 18;
+                const peakX = m.x + m.w * 0.5;
+                const peakY = baseY - m.h;
+
+                // Основний трикутник гори
+                ctx.fillStyle = m.shade;
+                ctx.beginPath();
+                ctx.moveTo(m.x, baseY);
+                ctx.lineTo(peakX, peakY);
+                ctx.lineTo(m.x + m.w, baseY);
+                ctx.closePath();
+                ctx.fill();
+
+                // Тінь на правому схилі
+                ctx.fillStyle = 'rgba(100, 140, 185, 0.18)';
+                ctx.beginPath();
+                ctx.moveTo(peakX, peakY);
+                ctx.lineTo(m.x + m.w, baseY);
+                ctx.lineTo(peakX + m.w * 0.1, baseY);
+                ctx.closePath();
+                ctx.fill();
+
+                // Біла снігова шапка
+                const capRatio = 0.36;
+                const leftCapX = peakX - (m.w * 0.5) * capRatio;
+                const rightCapX = peakX + (m.w * 0.5) * capRatio;
+                const capY = peakY + m.h * capRatio;
+
+                ctx.fillStyle = '#f8fbff';
+                ctx.beginPath();
+                ctx.moveTo(peakX, peakY);
+                ctx.lineTo(rightCapX, capY);
+                ctx.lineTo(peakX + m.w * 0.08, capY - 8);
+                ctx.lineTo(peakX, capY + 6);
+                ctx.lineTo(peakX - m.w * 0.08, capY - 6);
+                ctx.lineTo(leftCapX, capY);
+                ctx.closePath();
+                ctx.fill();
+            });
+
+            // Засніжений горизонт (м'які пагорби)
+            ctx.fillStyle = '#eef6fc';
+            ctx.beginPath();
+            ctx.moveTo(0, groundY + 10);
+            ctx.quadraticCurveTo(width * 0.25, groundY - 14, width * 0.5, groundY + 6);
+            ctx.quadraticCurveTo(width * 0.78, groundY + 24, width, groundY - 6);
+            ctx.lineTo(width, height);
+            ctx.lineTo(0, height);
+            ctx.closePath();
+            ctx.fill();
+
+            // Ялинки з білими сніговими прошарками
+            trees.forEach(t => {
+                ctx.save();
+                ctx.translate(t.x, t.y);
+                ctx.scale(t.scale, t.scale);
+
+                // Стовбур
+                ctx.fillStyle = '#784421';
+                ctx.fillRect(-5, -10, 10, 16);
+
+                // 3 яруси зелені зі снігом
+                const tiers = [
+                    { y: -12, w: 46, h: 30 },
+                    { y: -34, w: 38, h: 28 },
+                    { y: -54, w: 28, h: 26 }
+                ];
+
+                tiers.forEach(tier => {
+                    ctx.fillStyle = t.color;
+                    ctx.beginPath();
+                    ctx.moveTo(0, tier.y - tier.h);
+                    ctx.lineTo(-tier.w / 2, tier.y);
+                    ctx.lineTo(tier.w / 2, tier.y);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Біла снігова смужка зверху кожного ярусу
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.moveTo(0, tier.y - tier.h);
+                    ctx.lineTo(-tier.w * 0.22, tier.y - tier.h * 0.55);
+                    ctx.lineTo(tier.w * 0.22, tier.y - tier.h * 0.55);
+                    ctx.closePath();
+                    ctx.fill();
+                });
+
+                ctx.restore();
+            });
+
+            // Передній план снігу
+            const snowGrad = ctx.createLinearGradient(0, groundY + 12, 0, height);
+            snowGrad.addColorStop(0, '#f4f9fd');
+            snowGrad.addColorStop(1, '#dcebf7');
+            ctx.fillStyle = snowGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, groundY + 34);
+            ctx.quadraticCurveTo(width * 0.32, groundY + 14, width * 0.68, groundY + 38);
+            ctx.quadraticCurveTo(width * 0.88, groundY + 46, width, groundY + 26);
+            ctx.lineTo(width, height);
+            ctx.lineTo(0, height);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        function drawReindeer(offsetX, offsetY, legSwing, isRudolph) {
+            ctx.save();
+            ctx.translate(offsetX, offsetY);
+
+            // Ноги оленя (анімація бігу в повітрі)
+            ctx.strokeStyle = '#7c4a21';
+            ctx.lineWidth = 3.5;
+            ctx.lineCap = 'round';
+            const swing = Math.sin(legSwing) * 8;
+            ctx.beginPath();
+            ctx.moveTo(-10, 6); ctx.lineTo(-14 - swing, 18);
+            ctx.moveTo(-5, 6);  ctx.lineTo(-6 + swing, 18);
+            ctx.moveTo(8, 6);   ctx.lineTo(12 + swing, 18);
+            ctx.moveTo(12, 6);  ctx.lineTo(16 - swing, 17);
+            ctx.stroke();
+
+            // Тулуб
+            ctx.fillStyle = '#9c6234';
+            ctx.beginPath();
+            ctx.ellipse(0, 2, 16, 8.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Хвостик
+            ctx.fillStyle = '#f5e6d3';
+            ctx.beginPath();
+            ctx.arc(-16, -1, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Шия і голова
+            ctx.fillStyle = '#9c6234';
+            ctx.beginPath();
+            ctx.ellipse(15, -7, 8, 6.5, -0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Червоний ошийник
+            ctx.strokeStyle = '#dc2626';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(9, -2);
+            ctx.lineTo(14, 4);
+            ctx.stroke();
+
+            // Роги
+            ctx.strokeStyle = '#5c3415';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(14, -12); ctx.lineTo(12, -22);
+            ctx.moveTo(13, -17); ctx.lineTo(18, -20);
+            ctx.moveTo(17, -12); ctx.lineTo(20, -21);
+            ctx.stroke();
+
+            // Око
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(17, -8.5, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Ніс (червоний у Рудольфа)
+            ctx.fillStyle = isRudolph ? '#ef4444' : '#3b200c';
+            ctx.beginPath();
+            ctx.arc(23, -6, isRudolph ? 3.2 : 2.3, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawSantaSleigh() {
+            const bobY = Math.sin(santa.bobPhase) * 6;
+            const scale = Math.min(1.1, Math.max(0.72, width / 950));
+
+            ctx.save();
+            ctx.translate(santa.x, santa.y + bobY);
+            ctx.scale(santa.dir * scale, scale);
+
+            // Якщо власне зображення завантажилося — малюємо його зі збереженням пропорцій
+            if (santaImgLoaded && santaImg.complete && santaImg.naturalWidth > 0) {
+                try {
+                    const targetW = 240;
+                    const aspect = santaImg.naturalHeight / santaImg.naturalWidth;
+                    const targetH = targetW * aspect;
+                    ctx.drawImage(santaImg, -targetW / 2, -targetH / 2, targetW, targetH);
+                    ctx.restore();
+                    return;
+                } catch (e) {
+                    santaImgLoaded = false;
+                }
+            }
+
+            // Резервна векторна графіка Санти з санями та оленями, якщо зображення не завантажилось
+            // Повідці до оленів
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(22, -4);
+            ctx.lineTo(118, 2);
+            ctx.stroke();
+
+            // Два олені попереду
+            drawReindeer(74, 4, santa.bobPhase * 2.2, false);
+            drawReindeer(118, 2, santa.bobPhase * 2.2 + 1.2, true);
+
+            // Полози саней
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-48, 22);
+            ctx.lineTo(36, 22);
+            ctx.quadraticCurveTo(50, 22, 52, 10);
+            ctx.stroke();
+
+            // Мішок із подарунками
+            ctx.fillStyle = '#b45309';
+            ctx.beginPath();
+            ctx.arc(-28, -4, 17, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Санта
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.arc(-2, -6, 13, 0, Math.PI * 2);
+            ctx.fill();
+            // Голова та борода
+            ctx.fillStyle = '#fed7aa';
+            ctx.beginPath();
+            ctx.arc(0, -21, 8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(2, -16, 7.5, 0, Math.PI);
+            ctx.fill();
+            // Шапка Санти
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.moveTo(-8, -25);
+            ctx.lineTo(8, -25);
+            ctx.lineTo(-4, -37);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(-9, -27, 18, 4);
+            ctx.beginPath();
+            ctx.arc(-5, -37, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Корпус саней
+            ctx.fillStyle = '#b91c1c';
+            ctx.beginPath();
+            ctx.moveTo(-46, -6);
+            ctx.lineTo(32, -6);
+            ctx.quadraticCurveTo(40, 14, 24, 16);
+            ctx.lineTo(-36, 16);
+            ctx.quadraticCurveTo(-50, 14, -46, -6);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function drawGift(g) {
+            ctx.save();
+            ctx.translate(g.x, g.y);
+            ctx.rotate(g.rot);
+
+            const half = g.size / 2;
+
+            // Світіння для золотого подарунка
+            if (g.isGolden) {
+                ctx.shadowColor = '#fde047';
+                ctx.shadowBlur = 16;
+            }
+
+            // Коробка
+            ctx.fillStyle = g.boxColor;
+            ctx.beginPath();
+            ctx.roundRect(-half, -half, g.size, g.size, 6);
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+
+            // Стрічки (хрест-навхрест)
+            ctx.fillStyle = g.ribbonColor;
+            const ribbonW = Math.max(6, g.size * 0.22);
+            ctx.fillRect(-ribbonW / 2, -half, ribbonW, g.size);
+            ctx.fillRect(-half, -ribbonW / 2, g.size, ribbonW);
+
+            // Бантик зверху
+            ctx.strokeStyle = g.ribbonColor;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.ellipse(-6, -half - 4, 6, 4, -0.4, 0, Math.PI * 2);
+            ctx.ellipse(6, -half - 4, 6, 4, 0.4, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function drawBasket() {
+            ctx.save();
+            ctx.translate(basket.x, basket.y);
+            ctx.scale(basket.scaleX, basket.scaleY);
+
+            const halfW = basket.w / 2;
+            const halfH = basket.h / 2;
+
+            // Тінь під кошиком на снігу
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+            ctx.beginPath();
+            ctx.ellipse(0, halfH + 4, halfW * 0.85, 8, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Дерев'яна основа кошика (трапеція)
+            const woodGrad = ctx.createLinearGradient(0, -halfH, 0, halfH);
+            woodGrad.addColorStop(0, '#b45309');
+            woodGrad.addColorStop(1, '#78350f');
+            ctx.fillStyle = woodGrad;
+            ctx.beginPath();
+            ctx.moveTo(-halfW + 6, -halfH + 12);
+            ctx.lineTo(halfW - 6, -halfH + 12);
+            ctx.lineTo(halfW - 16, halfH);
+            ctx.lineTo(-halfW + 16, halfH);
+            ctx.closePath();
+            ctx.fill();
+
+            // Вертикальні дощечки
+            ctx.strokeStyle = 'rgba(69, 26, 3, 0.45)';
+            ctx.lineWidth = 2;
+            for (let i = -2; i <= 2; i++) {
+                const topX = i * (basket.w * 0.16);
+                const botX = i * (basket.w * 0.13);
+                ctx.beginPath();
+                ctx.moveTo(topX, -halfH + 12);
+                ctx.lineTo(botX, halfH);
+                ctx.stroke();
+            }
+
+            // Червоно-білий святковий бортик зверху
+            const rimH = 15;
+            const rimY = -halfH;
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(-halfW, rimY, basket.w, rimH, 6);
+            ctx.clip();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(-halfW, rimY, basket.w, rimH);
+
+            ctx.fillStyle = '#dc2626';
+            const stripeW = 12;
+            for (let sx = -halfW - rimH; sx < halfW + rimH; sx += stripeW * 2) {
+                ctx.beginPath();
+                ctx.moveTo(sx, rimY + rimH);
+                ctx.lineTo(sx + stripeW, rimY + rimH);
+                ctx.lineTo(sx + stripeW + rimH, rimY);
+                ctx.lineTo(sx + rimH, rimY);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.restore();
+
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(-halfW, rimY, basket.w, rimH, 6);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function drawPopupsAndEffects() {
+            // Сніжинки
+            ctx.fillStyle = '#ffffff';
+            snowflakes.forEach(s => {
+                ctx.globalAlpha = s.alpha;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+
+            // Іскри при ловлі подарунків
+            particles.forEach(p => {
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+
+            // Спливаючі "+1" / "+3"
+            popups.forEach(pop => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, pop.life);
+                ctx.font = `900 ${pop.isGolden ? 34 : 28}px Rubik, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.lineWidth = 5;
+                ctx.strokeStyle = '#1e293b';
+                ctx.strokeText(pop.text, pop.x, pop.y);
+                ctx.fillStyle = pop.isGolden ? '#fde047' : '#ffffff';
+                ctx.fillText(pop.text, pop.x, pop.y);
+                ctx.restore();
+            });
+
+            // Конфетті
+            confetti.forEach(c => {
+                ctx.save();
+                ctx.translate(c.x, c.y);
+                ctx.rotate(c.rot);
+                ctx.fillStyle = c.color;
+                ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+                ctx.restore();
+            });
+        }
+
+        // --- 7. ГОЛОВНИЙ ІГРОВИЙ ЦИКЛ (ОНОВЛЕННЯ ТА РЕНДЕР) ---
+        function update(dt) {
+            // Хмаринки
+            clouds.forEach(c => {
+                c.x += c.speed * dt;
+                if (c.x > width + 90) c.x = -90;
+            });
+
+            // Сніжинки
+            snowflakes.forEach(s => {
+                s.x += s.vx * dt;
+                s.y += s.vy * dt;
+                if (s.y > height + 10) {
+                    s.y = -10;
+                    s.x = Math.random() * width;
+                }
+                if (s.x > width + 10) s.x = -10;
+                if (s.x < -10) s.x = width + 10;
+            });
+
+            // Політ Санти
+            santa.bobPhase += dt * 3.8;
+            const speedBoost = gameState === 'playing' ? (ROUND_DURATION - timeLeft) * 6 : 0;
+            santa.x += santa.dir * (santa.vx + speedBoost) * dt;
+            const margin = Math.min(130, width * 0.14);
+            if (santa.x > width - margin) {
+                santa.x = width - margin;
+                santa.dir = -1;
+            } else if (santa.x < margin) {
+                santa.x = margin;
+                santa.dir = 1;
+            }
+
+            if (gameState === 'playing') {
+                // Відлік часу
+                timeLeft -= dt;
+                const wholeSec = Math.max(0, Math.ceil(timeLeft));
+                if (wholeSec !== lastWholeSecond) {
+                    lastWholeSecond = wholeSec;
+                    timerText.textContent = wholeSec;
+                    if (wholeSec <= 5 && wholeSec > 0) {
+                        timerBadge.classList.add('timer-urgent');
+                        audio.playTick();
+                    }
+                }
+                if (timeLeft <= 0) {
+                    endGame();
+                }
+
+                // Скидання подарунків
+                santa.dropCooldown -= dt;
+                if (santa.dropCooldown <= 0) {
+                    spawnGift();
+                    const minDelay = Math.max(0.26, 0.52 - (ROUND_DURATION - timeLeft) * 0.009);
+                    santa.dropCooldown = minDelay + Math.random() * 0.25;
+                }
+
+                // Керування кошиком з клавіатури
+                const keySpeed = Math.max(540, width * 0.65);
+                if (keys.left) basket.targetX -= keySpeed * dt;
+                if (keys.right) basket.targetX += keySpeed * dt;
+
+                // Обмеження кошика в межах екрану
+                const halfW = basket.w / 2;
+                basket.targetX = Math.max(halfW, Math.min(width - halfW, basket.targetX));
+                basket.x += (basket.targetX - basket.x) * Math.min(1, dt * 18);
+
+                // Плавне повернення пружинного масштабу кошика
+                basket.scaleX += (1 - basket.scaleX) * Math.min(1, dt * 14);
+                basket.scaleY += (1 - basket.scaleY) * Math.min(1, dt * 14);
+
+                // Оновлення подарунків та перевірка ловлі
+                for (let i = gifts.length - 1; i >= 0; i--) {
+                    const g = gifts[i];
+                    g.x += g.vx * dt;
+                    g.y += g.vy * dt;
+                    g.vy += 170 * dt;
+                    g.rot += g.vRot * dt;
+
+                    // Відбиття від бокових стінок
+                    if (g.x < 20) {
+                        g.x = 20;
+                        g.vx = Math.abs(g.vx);
+                    } else if (g.x > width - 20) {
+                        g.x = width - 20;
+                        g.vx = -Math.abs(g.vx);
+                    }
+
+                    // Перевірка потрапляння в кошик
+                    const catchTop = basket.y - basket.h / 2 - 10;
+                    const catchBottom = basket.y + basket.h * 0.35;
+                    const catchHalfW = basket.w * 0.56;
+
+                    if (
+                        g.y + g.size / 2 >= catchTop &&
+                        g.y - g.size / 2 <= catchBottom &&
+                        Math.abs(g.x - basket.x) <= catchHalfW
+                    ) {
+                        score += g.points;
+                        combo++;
+                        basket.scaleX = 1.18;
+                        basket.scaleY = 0.84;
+
+                        popups.push({
+                            x: g.x,
+                            y: basket.y - basket.h / 2 - 8,
+                            text: `+${g.points}`,
+                            isGolden: g.isGolden,
+                            life: 1
+                        });
+
+                        spawnSparkles(g.x, basket.y - basket.h / 2, g.isGolden ? '#fde047' : g.boxColor, g.isGolden ? 20 : 12);
+                        audio.playCatch(g.isGolden, combo);
+                        gifts.splice(i, 1);
+                        continue;
+                    }
+
+                    // Видалення подарунків, що впали повз кошик
+                    if (g.y > height + 50) {
+                        combo = 0;
+                        gifts.splice(i, 1);
+                    }
+                }
+            }
+
+            // Оновлення частинок
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 320 * dt;
+                p.life -= p.decay * dt;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // Оновлення "+1"
+            for (let i = popups.length - 1; i >= 0; i--) {
+                const pop = popups[i];
+                pop.y -= 68 * dt;
+                pop.life -= 1.35 * dt;
+                if (pop.life <= 0) popups.splice(i, 1);
+            }
+
+            // Оновлення конфетті
+            for (let i = confetti.length - 1; i >= 0; i--) {
+                const c = confetti[i];
+                c.x += c.vx * dt;
+                c.y += c.vy * dt;
+                c.rot += c.vRot * dt;
+                if (c.y > height + 30) {
+                    if (gameState === 'prize') {
+                        // Безперервний дощ із конфетті на екрані призу
+                        c.y = -20;
+                        c.x = Math.random() * width;
+                    } else {
+                        confetti.splice(i, 1);
+                    }
+                }
+            }
+        }
+
+        function render() {
+            drawSkyAndScenery();
+            drawSantaSleigh();
+            gifts.forEach(drawGift);
+            drawBasket();
+            drawPopupsAndEffects();
+        }
+
+        function gameLoop(now) {
+            const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+            lastFrameTime = now;
+
+            update(dt);
+            render();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- 8. ОБРОБНИКИ ПОДІЙ (МИШКА, ДОТИК, КЛАВІАТУРА, КНОПКИ) ---
+        function setPointerX(clientX) {
+            if (gameState !== 'playing') return;
+            basket.targetX = clientX;
+        }
+
+        let isPointerDown = false;
+        canvas.addEventListener('pointerdown', (e) => {
+            isPointerDown = true;
+            setPointerX(e.clientX);
+        });
+        window.addEventListener('pointermove', (e) => {
+            if (isPointerDown || e.pointerType === 'mouse') {
+                setPointerX(e.clientX);
+            }
+        });
+        window.addEventListener('pointerup', () => {
+            isPointerDown = false;
+        });
+
+        // Додаткова підтримка touchmove для ідеальної плавності на планшетах і смартфонах
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) setPointerX(e.touches[0].clientX);
+        }, { passive: true });
+        canvas.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) setPointerX(e.touches[0].clientX);
+        }, { passive: true });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') {
+                keys.left = true;
+            }
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') {
+                keys.right = true;
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') {
+                keys.left = false;
+            }
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') {
+                keys.right = false;
+            }
+        });
+
+        startBtn.addEventListener('click', startGame);
+        claimBtn.addEventListener('click', claimPrize);
+        playAgainBtn.addEventListener('click', startGame);
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Надійний запуск ігрового циклу після завантаження сторінки
+        let loopStarted = false;
+        function initApp() {
+            if (loopStarted) return;
+            loopStarted = true;
+            resizeCanvas();
+            lastFrameTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            initApp();
+        };
+
+        if (document.readyState === 'complete' || document.readyState === 'interactive') {
+            initApp();
+        }
+    </script>
+</body>
+</html>
